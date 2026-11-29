@@ -33,6 +33,7 @@ import type {
   ChannelAboutResult,
   ChannelVideo,
   ChannelPlaylist,
+  VideoOptions,
 } from "./types";
 import { parseChannelAbout, parseChannelVideos, parseChannelPlaylists } from "./utils/channel";
 import {
@@ -350,7 +351,8 @@ const getPlaylistItems = async (
 
   try {
     const fetchResponse: RawPlaylistResult = await fetchPlayListDataFromYT(
-      playListID
+      playListID,
+      options
     );
 
     // Buffers

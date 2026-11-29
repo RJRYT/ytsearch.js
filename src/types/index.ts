@@ -30,6 +30,8 @@ export interface SearchOptions {
   type?: SearchType;
   sort?: SortType;
   limit?: number;
+  language?: string;
+  region?: string;
 }
 
 /**
@@ -37,6 +39,16 @@ export interface SearchOptions {
  */
 export interface PlaylistOptions {
   limit?: number;
+  language?: string;
+  region?: string;
+}
+
+/**
+ * Options for fetching video details.
+ */
+export interface VideoOptions {
+  language?: string;
+  region?: string;
 }
 
 /**
@@ -284,9 +296,7 @@ export interface VideoDetailsResult extends BaseResult {
 
 /** Options for retrieving a YouTube channel. */
 export interface ChannelDetailsOptions {
-  /** Preferred language for channel page metadata (default: "en"). */
   language?: string;
-  /** Preferred region for channel page metadata (default: "US"). */
   region?: string;
 }
 

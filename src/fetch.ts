@@ -6,6 +6,8 @@ import type {
   SortType,
   RawVideoDetails,
   RawSearchResult,
+  PlaylistOptions,
+  VideoOptions,
 } from "./types";
 import {
   TypeFilters,
@@ -64,6 +66,8 @@ const fetchResultDataFromYT = async (
   const _queryOptions = {
     app: "desktop",
     search_query: query,
+    hl: options.language ?? "en",
+    gl: options.region ?? "US",
     sp:
       options.sort === ExpectedSorts[0]
         ? TypeFilters[options.type as SearchType]
@@ -185,7 +189,8 @@ const fetchResultDataFromYT = async (
  * - A YouTube error alert is returned.
  */
 const fetchPlayListDataFromYT = async (
-  playListID: string
+  playListID: string,
+  options: PlaylistOptions = {}
 ): Promise<RawPlaylistResult> => {
   if (typeof playListID !== "string" || playListID.trim() === "") {
     throw new YtSearchError(
@@ -198,6 +203,8 @@ const fetchPlayListDataFromYT = async (
   const _queryOptions = {
     app: "desktop",
     list: playListID,
+    hl: options.language ?? "en",
+    gl: options.region ?? "US",
   };
 
   try {
@@ -334,7 +341,8 @@ const fetchPlayListDataFromYT = async (
  * @throws {YtSearchError} When videoID is invalid, parsing fails, or network errors occur
  */
 const fetchVideoDataFromYT = async (
-  videoID: string
+  videoID: string,
+  options: VideoOptions = {}
 ): Promise<RawVideoDetails> => {
   if (typeof videoID !== "string" || videoID.trim() === "") {
     throw new YtSearchError(
@@ -347,8 +355,8 @@ const fetchVideoDataFromYT = async (
   const _queryOptions = {
     app: "desktop",
     v: videoID,
-    hl: "en",
-    gl: "US",
+    hl: options.language ?? "en",
+    gl: options.region ?? "US"
   };
 
   const _headerOptions = {
