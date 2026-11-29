@@ -78,6 +78,7 @@ export const ContentObjectKey = {
 
 export const BaseUrl = "https://www.youtube.com" as const;
 export const WatchUrl = `${BaseUrl}/watch?v=` as const;
+export const ChannelUrl = `${BaseUrl}/` as const;
 export const SearchUrl = `${BaseUrl}/results` as const;
 export const PlaylistUrl = `${BaseUrl}/playlist?list=` as const;
 export const PlayListApiUrl = `${BaseUrl}/youtubei/v1/browse?key=` as const;

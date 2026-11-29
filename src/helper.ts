@@ -708,3 +708,167 @@ export const FormatVideoObject = (
     allowRatings: videoInfo?.videoDetails?.allowRatings ?? false,
   };
 };
+
+
+/**
+ * Converts the raw public channel page data into a stable channel details object.
+ * YouTube changes its internal renderer shapes periodically, so extraction
+ * intentionally supports both legacy renderer and newer view-model fields.
+ */
+export const FormatChannelDetailsObject = (raw: RawResult): import("./types").ChannelDetailsResult => {
+  const { initialData, metadata, header, url: pageUrl } = raw;
+
+  const getText = (value: any): string => {
+    if (typeof value === "string") return value;
+    if (!value || typeof value !== "object") return "";
+    if (typeof value.simpleText === "string") return value.simpleText;
+    if (typeof value.content === "string") return value.content;
+    if (Array.isArray(value.runs)) return value.runs.map((run: any) => getText(run)).join("");
+    if (typeof value.text === "string") return value.text;
+    if (value.dynamicTextViewModel) return getText(value.dynamicTextViewModel);
+    if (value.text && typeof value.text === "object") return getText(value.text);
+    if (value.image?.sources) return "";
+    return "";
+  };
+
+  const collect = (value: any, output: any[] = []): any[] => {
+    if (!value || typeof value !== "object") return output;
+    if (Array.isArray(value)) {
+      value.forEach((item) => collect(item, output));
+      return output;
+    }
+    output.push(value);
+    Object.keys(value).forEach((key) => collect(value[key], output));
+    return output;
+  };
+
+  const all = collect(initialData);
+  const firstString = (keys: string[]): string => {
+    for (const key of keys) {
+      for (const item of all) {
+        if (typeof item[key] === "string" && item[key].trim()) return item[key];
+      }
+    }
+    return "";
+  };
+
+  const thumbnailSources = (value: any): Thumbnail[] => {
+    const candidates = value?.thumbnails ?? value?.sources ??
+      value?.image?.sources ?? value?.imageBannerViewModel?.image?.sources ??
+      value?.image?.decoratedAvatarViewModel?.avatar?.avatarViewModel?.image?.sources ?? [];
+    return Array.isArray(candidates)
+      ? candidates.filter((item: any) => item?.url).map((item: any) => ({
+          url: item.url,
+          width: Number(item.width ?? 0),
+          height: Number(item.height ?? 0),
+        }))
+      : [];
+  };
+
+  const pageHeader = header.content?.pageHeaderViewModel ?? header;
+  const avatarImage = pageHeader.image?.decoratedAvatarViewModel?.avatar?.avatarViewModel?.image;
+  const avatarThumbnails =
+    thumbnailSources(metadata.avatar).length
+      ? thumbnailSources(metadata.avatar)
+      : thumbnailSources(avatarImage ?? header.avatar ?? header.image);
+  const bannerThumbnails =
+    thumbnailSources(pageHeader.banner).length
+      ? thumbnailSources(pageHeader.banner)
+      : thumbnailSources(header.tvBanner);
+
+  const headerText = JSON.stringify(header);
+  const headerMetadataRows = pageHeader.metadata?.contentMetadataViewModel?.metadataRows ?? [];
+  const headerMetadataText = headerMetadataRows.flatMap((row: any) =>
+    (row?.metadataParts ?? []).flatMap((part: any) => [getText(part?.text), part?.accessibilityLabel])
+  ).filter(Boolean) as string[];
+  const allText = all.flatMap((item) =>
+    Object.values(item).filter((value) => typeof value === "string")
+  ) as string[];
+
+  const countFromHeader = (pattern: RegExp): string => {
+    const found = allText.find((value) => pattern.test(value));
+    return found ?? "";
+  };
+
+  const title =
+    metadata.title ??
+    getText(header.title) ??
+    getText(pageHeader.title) ??
+    getText(header.pageTitle) ??
+    firstString(["title"]) ??
+    "";
+  const id =
+    metadata.externalId ??
+    header.channelId ??
+    firstString(["channelId", "externalId"]) ??
+    "";
+  const customUrlRaw =
+    metadata.vanityChannelUrl ??
+    metadata.ownerUrls?.[0] ??
+    (typeof pageHeader.navigationEndpoint?.browseEndpoint?.canonicalBaseUrl === "string"
+      ? pageHeader.navigationEndpoint.browseEndpoint.canonicalBaseUrl
+      : firstString(["canonicalBaseUrl"]) ||
+        allText.find((value) => /^@[\w.-]+$/.test(value)) || "");
+  const customUrl = customUrlRaw.replace(/^http:\/\//i, "https://");
+
+  const description =
+    metadata.description ??
+    getText(header.description) ??
+    getText(pageHeader.description) ??
+    firstString(["description"]) ??
+    "";
+
+  const subscriberCount =
+    getText(header.subscriberCountText) ||
+    getText(header.subscriberCount) ||
+    headerMetadataText.find((value) => /subscriber/i.test(value)) ||
+    countFromHeader(/subscriber/i);
+  const videoCount =
+    getText(header.videosCountText) ||
+    getText(header.videoCountText) ||
+    headerMetadataText.find((value) => /\bvideos?\b/i.test(value)) ||
+    countFromHeader(/\bvideos?\b/i);
+  const viewCount = ""; // Channel-wide view totals are exposed on the About tab, not the header.
+
+  const joinedDate = allText.find((value) => /^joined\s+/i.test(value.trim())) ?? "";
+  const country = firstString(["country"]) || "";
+  const keywordsRaw = metadata.keywords ?? "";
+  const keywords: string[] = [];
+  if (typeof keywordsRaw === "string") {
+    const keywordPattern = /"([^"]+)"|(\S+)/g;
+    let match: RegExpExecArray | null;
+    while ((match = keywordPattern.exec(keywordsRaw)) !== null) {
+      const keyword = (match[1] ?? match[2] ?? "").trim();
+      if (keyword) keywords.push(keyword);
+    }
+  }
+
+  const verified =
+    /VERIFIED|CHECK_CIRCLE_THICK|CHECK_CIRCLE_FILLED|OFFICIAL_ARTIST_BADGE/.test(headerText);
+  const isArtist = /AUDIO_BADGE|OFFICIAL_ARTIST_BADGE|ARTIST/.test(headerText);
+
+  const avatar = avatarThumbnails[avatarThumbnails.length - 1]?.url ?? "";
+  const banner = bannerThumbnails[ bannerThumbnails.length - 1 ]?.url ?? "";
+  const canonicalUrl = id
+    ? `https://www.youtube.com/channel/${id}`
+    : pageUrl.replace(/^http:\/\//i, "https://");
+
+  return {
+    id,
+    title,
+    description,
+    url: canonicalUrl,
+    customUrl,
+    avatar,
+    thumbnails: avatarThumbnails,
+    banner,
+    subscriberCount,
+    videoCount,
+    viewCount,
+    joinedDate,
+    country,
+    keywords,
+    verified,
+    isArtist,
+  };
+};

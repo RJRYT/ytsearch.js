@@ -1,5 +1,20 @@
 import axios from "axios";
+import http from "node:http";
+import https from "node:https";
 import { handleAxiosError } from "./errors";
+
+const customTransport = {
+  request(options: https.RequestOptions, callback?: (res: any) => void) {
+    const client = options.protocol === "http:" ? http : https;
+    return client.request(
+      {
+        ...options,
+        maxHeaderSize: 131072,
+      },
+      callback
+    );
+  },
+};
 
 /**
  * Fetches raw HTML data from YouTube using a GET request.
@@ -15,7 +30,7 @@ export async function fetchHtmlData(
   config: Record<string, any>
 ): Promise<any> {
   try {
-    const res = await axios.get(url, config);
+    const res = await axios.get(url, { ...config, transport: customTransport });
     return res.data;
   } catch (err) {
     handleAxiosError(err, { url, config });

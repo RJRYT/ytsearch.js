@@ -8,7 +8,7 @@
     // See also https://aka.ms/tsconfig/module
     "target": "ES2020",
     "module": "ESNext",
-    "types": [],
+    "types": ["node"],
     // For nodejs:
     // "lib": ["esnext"],
     // "types": ["node"],
@@ -34,7 +34,6 @@
     "isolatedModules": true,
     "noUncheckedSideEffectImports": true,
     "moduleDetection": "force",
-    "moduleResolution": "node",
     "esModuleInterop": true,
     "skipLibCheck": true,
   },

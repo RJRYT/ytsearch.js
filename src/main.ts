@@ -2,6 +2,7 @@ import {
   fetchResultDataFromYT,
   fetchPlayListDataFromYT,
   fetchVideoDataFromYT,
+  fetchChannelDataFromYT,
 } from "./fetch";
 import { YtSearchError } from "./utils/errors";
 import {
@@ -27,7 +28,13 @@ import type {
   SearchResultMeta,
   PlaylistMetadata,
   PlaylistOptions,
+  ChannelDetailsOptions,
+  ChannelDetailsResult,
+  ChannelAboutResult,
+  ChannelVideo,
+  ChannelPlaylist,
 } from "./types";
+import { parseChannelAbout, parseChannelVideos, parseChannelPlaylists } from "./utils/channel";
 import {
   FormatChannelObject,
   FormatPlayListInfoObject,
@@ -35,6 +42,7 @@ import {
   FormatPlaylistVedioObject,
   FormatVedioObject,
   FormatVideoObject,
+  FormatChannelDetailsObject,
   fetchPlaylistNextChunk,
   fetchSearchNextChunk,
 } from "./helper";
@@ -494,12 +502,112 @@ const getVideoDetails = async (
   }
 };
 
+
+const fetchChannelPage = async (
+  channel: string,
+  options: ChannelDetailsOptions,
+  tab: "about" | "videos" | "playlists" | null = null
+): Promise<RawResult> => {
+  if (typeof channel !== "string" || channel.trim() === "") {
+    throw new YtSearchError("INVALID_CHANNEL", "Invalid channel identifier.", { channel });
+  }
+  const language = options.language ?? "en";
+  const region = options.region ?? "US";
+  if (
+    typeof language !== "string" || !/^[a-zA-Z-]{2,12}$/.test(language) ||
+    typeof region !== "string" || !/^[a-zA-Z]{2}$/.test(region)
+  ) {
+    throw new YtSearchError("INVALID_CHANNEL", "Invalid language or region option.", { channel, options });
+  }
+  return fetchChannelDataFromYT(channel, language, region, tab);
+};
+
+/**
+ * Fetches public details for a YouTube channel by channel ID, @handle,
+ * username/custom URL, or full YouTube channel URL.
+ *
+ * No YouTube Data API key is required. Data is parsed from the public channel
+ * page, so fields that YouTube does not expose publicly may be empty.
+ *
+ * @example
+ * const channel = await getChannelDetails("@GoogleDevelopers");
+ * console.log(channel.title, channel.subscriberCount, channel.avatar);
+ */
+const getChannelDetails = async (
+  channel: string,
+  options: ChannelDetailsOptions = {}
+): Promise<ChannelDetailsResult> => {
+  try {
+    const raw = await fetchChannelPage(channel, options);
+    const details = FormatChannelDetailsObject(raw);
+    if (!details.id && !details.title) {
+      throw new YtSearchError("YOUTUBE_ERROR", "YouTube did not return channel details.", {
+        channel,
+      });
+    }
+    return details;
+  } catch (error) {
+    if (error instanceof YtSearchError) throw error;
+    throw new YtSearchError(
+      "UNKNOWN",
+      `Unexpected error in getChannelDetails: ${String(error)}`,
+      { channel, originalError: error }
+    );
+  }
+};
+
+/**
+ * Fetches public About-tab information, including channel links and joined date.
+ * Fields YouTube does not expose publicly are returned as empty strings/arrays.
+ */
+const getChannelAbout = async (
+  channel: string,
+  options: ChannelDetailsOptions = {}
+): Promise<ChannelAboutResult> => {
+  const raw = await fetchChannelPage(channel, options, "about");
+  return parseChannelAbout(raw);
+};
+
+/**
+ * Fetches videos displayed on a channel's Videos tab.
+ * This returns the items present in YouTube's initial page response.
+ */
+const getChannelVideos = async (
+  channel: string,
+  options: ChannelDetailsOptions = {}
+): Promise<ChannelVideo[]> => {
+  const raw = await fetchChannelPage(channel, options, "videos");
+  return parseChannelVideos(raw.initialData);
+};
+
+/**
+ * Fetches playlists displayed on a channel's Playlists tab.
+ * This returns the items present in YouTube's initial page response.
+ */
+const getChannelPlaylists = async (
+  channel: string,
+  options: ChannelDetailsOptions = {}
+): Promise<ChannelPlaylist[]> => {
+  const raw = await fetchChannelPage(channel, options, "playlists");
+  return parseChannelPlaylists(raw.initialData);
+};
+
+export {
+  parseChannelAbout,
+  parseChannelVideos,
+  parseChannelPlaylists,
+} from "./utils/channel";
+
 export default searchYouTube;
 
 export {
   searchYouTube,
   getPlaylistItems,
   getVideoDetails,
+  getChannelDetails,
+  getChannelAbout,
+  getChannelVideos,
+  getChannelPlaylists,
   DefaultOptions,
   ExpectedTypes,
   ExpectedSorts,
@@ -523,4 +631,9 @@ export type {
   PlaylistVideo,
   PlaylistDetailsResult,
   VideoDetailsResult,
+  ChannelDetailsOptions,
+  ChannelDetailsResult,
+  ChannelAboutResult,
+  ChannelVideo,
+  ChannelPlaylist,
 } from "./types";

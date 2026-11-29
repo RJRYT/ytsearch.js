@@ -275,3 +275,78 @@ export interface VideoDetailsResult extends BaseResult {
   category: string;
   allowRatings: boolean;
 }
+
+
+/* ============================================================================
+ * getChannelDetails API
+ * ============================================================================
+ */
+
+/** Options for retrieving a YouTube channel. */
+export interface ChannelDetailsOptions {
+  /** Preferred language for channel page metadata (default: "en"). */
+  language?: string;
+  /** Preferred region for channel page metadata (default: "US"). */
+  region?: string;
+}
+
+/** Normalized public metadata for a YouTube channel. */
+export interface ChannelDetailsResult {
+  id: string;
+  title: string;
+  description: string;
+  url: string;
+  customUrl: string;
+  avatar: string;
+  thumbnails: Thumbnail[];
+  banner: string;
+  subscriberCount: string;
+  videoCount: string;
+  viewCount: string;
+  joinedDate: string;
+  country: string;
+  keywords: string[];
+  verified: boolean;
+  isArtist: boolean;
+}
+
+/** External link displayed on a channel's About page. */
+export interface ChannelLink {
+  title: string;
+  url: string;
+}
+
+/** Public information exposed by a channel's About page. */
+export interface ChannelAboutResult {
+  id: string;
+  url: string;
+  description: string;
+  country: string;
+  subscriberCount: string;
+  viewCount: string;
+  videoCount: string;
+  joinedDate: string;
+  links: ChannelLink[];
+}
+
+/** A video listed on a channel's Videos tab. */
+export interface ChannelVideo {
+  id: string;
+  title: string;
+  url: string;
+  thumbnails: Thumbnail[];
+  duration: string;
+  durationSeconds: number;
+  views: string;
+  publishedTime: string;
+  isLive: boolean;
+}
+
+/** A playlist listed on a channel's Playlists tab. */
+export interface ChannelPlaylist {
+  id: string;
+  title: string;
+  url: string;
+  thumbnails: Thumbnail[];
+  videoCount: string;
+}

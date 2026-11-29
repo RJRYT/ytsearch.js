@@ -429,4 +429,99 @@ const fetchVideoDataFromYT = async (
   }
 };
 
-export { fetchResultDataFromYT, fetchPlayListDataFromYT, fetchVideoDataFromYT };
+
+
+/**
+ * Fetches the public YouTube channel page and returns its initial page data.
+ * Accepts a channel ID, @handle, or canonical YouTube channel URL.
+ */
+const fetchChannelDataFromYT = async (
+  channel: string,
+  language = "en",
+  region = "US",
+  tab: "about" | "videos" | "playlists" | null = null
+): Promise<RawResult> => {
+  if (typeof channel !== "string" || channel.trim() === "") {
+    throw new YtSearchError(
+      "INVALID_CHANNEL",
+      "Invalid channel identifier. Provide a channel ID, @handle, or YouTube channel URL.",
+      { channel }
+    );
+  }
+
+  const input = channel.trim();
+  let path: string;
+  try {
+    if (/^https?:\/\//i.test(input)) {
+      const parsed = new URL(input);
+      if (!/(^|\.)youtube\.com$/i.test(parsed.hostname)) {
+        throw new Error("The URL must belong to youtube.com");
+      }
+      path = parsed.pathname.replace(/\/(about|videos|playlists|shorts|streams|featured)\/?$/i, "");
+    } else if (/^UC[a-zA-Z0-9_-]{22}$/.test(input)) {
+      path = `/channel/${input}`;
+    } else if (input.startsWith("@")) {
+      path = `/${encodeURIComponent(input)}`;
+    } else if (/^(c|user)\/[a-zA-Z0-9._-]+$/.test(input)) {
+      path = `/${input.split("/").map(encodeURIComponent).join("/")}`;
+    } else {
+      // Treat a plain string as a channel handle, while avoiding arbitrary paths.
+      path = `/@${encodeURIComponent(input.replace(/^@/, ""))}`;
+    }
+  } catch (error) {
+    throw new YtSearchError("INVALID_CHANNEL", "Invalid YouTube channel URL.", {
+      channel,
+      originalError: error,
+    });
+  }
+
+  const basePath = path.replace(/\/$/, "");
+  const url = `https://www.youtube.com${tab ? `${basePath}/${tab}` : basePath}`;
+  try {
+    const html = await fetchHtmlData(url, {
+      params: { hl: language, gl: region },
+      headers: {
+        "user-agent": UserAgent,
+        accept: "text/html",
+        "accept-language": `${language}-${region}`,
+      },
+    });
+
+    const match =
+      html.match(/(?:var ytInitialData|window\["ytInitialData"\])\s*=\s*({.*?});\s*<\/script>/s) ??
+      html.match(/ytInitialData\s*=\s*({.*?});/s);
+
+    if (!match?.[1]) {
+      throw new YtSearchError(
+        "PARSE_ERROR",
+        "Unable to parse YouTube channel page data. The channel may be unavailable or YouTube may have changed its page structure.",
+        { channel, url }
+      );
+    }
+
+    const initialData = JSON.parse(match[1]);
+    const metadata = initialData?.metadata?.channelMetadataRenderer;
+    const header =
+      initialData?.header?.c4TabbedHeaderRenderer ??
+      initialData?.header?.pageHeaderRenderer ??
+      initialData?.header?.pageHeaderViewModel;
+
+    if (!metadata && !header) {
+      throw new YtSearchError("YOUTUBE_ERROR", "YouTube channel was not found or is unavailable.", {
+        channel,
+        url,
+      });
+    }
+
+    return { initialData, metadata: metadata ?? {}, header: header ?? {}, url };
+  } catch (error) {
+    if (error instanceof YtSearchError) throw error;
+    throw new YtSearchError(
+      "UNKNOWN",
+      `Unexpected error in fetchChannelDataFromYT: ${String(error)}`,
+      { channel, url, originalError: error }
+    );
+  }
+};
+
+export { fetchResultDataFromYT, fetchPlayListDataFromYT, fetchVideoDataFromYT, fetchChannelDataFromYT };

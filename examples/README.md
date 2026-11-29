@@ -14,10 +14,26 @@ Import functions:
 
 ```js
 // ESM
-import { searchYouTube, getPlaylistItems, getVideoDetails } from "ytsearch.js";
+import {
+  searchYouTube,
+  getPlaylistItems,
+  getVideoDetails,
+  getChannelDetails,
+  getChannelAbout,
+  getChannelVideos,
+  getChannelPlaylists,
+} from "ytsearch.js";
 
 // CommonJS
-const { searchYouTube, getPlaylistItems, getVideoDetails } = require("ytsearch.js");
+const {
+  searchYouTube,
+  getPlaylistItems,
+  getVideoDetails,
+  getChannelDetails,
+  getChannelAbout,
+  getChannelVideos,
+  getChannelPlaylists,
+} = require("ytsearch.js");
 ```
 
 Perform a basic search:
@@ -83,7 +99,19 @@ console.log(video.title, video.author.name);
   * Access video details for each page
   * Calculate `expectedPages` from playlist video count
 
-### 5️⃣ Get Video Details
+### 5️⃣ Channel Tabs
+
+* **File:** `examples/channel-tabs.js`
+* **Description:** Fetches channel metadata, About information, videos, and playlists using separate API calls.
+* **Features:**
+
+  * Fetch channel identity and header metadata
+  * Read public About details and external links
+  * Parse modern YouTube video and playlist cards
+  * Preserve compatibility with legacy renderer cards
+  * Returns the cards included in the initial tab response; continuation pagination is not yet exposed
+
+### 6️⃣ Get Video Details
 
 * **File:** `examples/video-details.js`
 * **Description:** Demonstrates fetching details of a single video by ID.
@@ -92,7 +120,7 @@ console.log(video.title, video.author.name);
   * Fetch full video metadata (title, id, duration, view count, author, published date, etc.)
   * Access thumbnails and watch URL
 
-### 6️⃣ Search Movies
+### 7️⃣ Search Movies
 
 * **File:** `examples/search-movie.js`
 * **Description:** Demonstrates searching for YouTube movies.
@@ -102,7 +130,7 @@ console.log(video.title, video.author.name);
   * Limit results
   * Access watch URL
 
-### 7️⃣ Search Live Streams
+### 8️⃣ Search Live Streams
 
 * **File:** `examples/search-live.js`
 * **Description:** Demonstrates searching for live streams.
@@ -119,6 +147,7 @@ console.log(video.title, video.author.name);
 * **searchYouTube** supports `type`, `sort` and `limit` options.
 * **getPlaylistItems** provides a developer-friendly pagination API with `limit` option.
 * **getVideoDetails** fetches detailed metadata for a specific video by ID.
+* **getChannelDetails**, **getChannelAbout**, **getChannelVideos**, and **getChannelPlaylists** fetch separate public channel resources.
 * All functions return **strictly typed** objects:
 
   * `VideoResult`
@@ -126,5 +155,9 @@ console.log(video.title, video.author.name);
   * `PlaylistResult`
   * `PlaylistDetailsResult`
   * `VideoDetailsResult`
+  * `ChannelDetailsResult`
+  * `ChannelAboutResult`
+  * `ChannelVideo`
+  * `ChannelPlaylist`
 
 Refer to the respective example files for detailed implementation and testing of all features.

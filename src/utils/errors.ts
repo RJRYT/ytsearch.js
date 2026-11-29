@@ -17,6 +17,7 @@ export type YtSearchErrorCode =
   | "INVALID_PLAYLIST"
   | "NO_PLAYLIST_RESULTS"
   | "INVALID_VIDEO"
+  | "INVALID_CHANNEL"
   | "UNKNOWN";
 
 /**
