@@ -33,6 +33,7 @@
     "verbatimModuleSyntax": true,
     "isolatedModules": true,
     "noUncheckedSideEffectImports": true,
+    "moduleResolution": "node",
     "moduleDetection": "force",
     "esModuleInterop": true,
     "skipLibCheck": true,
