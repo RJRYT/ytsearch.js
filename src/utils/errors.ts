@@ -68,10 +68,34 @@ export function handleAxiosError(
       });
     }
 
+    if (err.response?.status === 403) {
+      throw new YtSearchError(
+        "YOUTUBE_ERROR",
+        "YouTube returned 403 Forbidden (rate-limited or blocked)",
+        {
+          ...context,
+          status: 403,
+          originalError: err,
+        }
+      );
+    }
+
     if (err.response?.status && err.response.status >= 500) {
       throw new YtSearchError(
         "YOUTUBE_UNAVAILABLE",
         "YouTube service unavailable",
+        {
+          ...context,
+          status: err.response.status,
+          originalError: err,
+        }
+      );
+    }
+
+    if (err.response?.status) {
+      throw new YtSearchError(
+        "YOUTUBE_ERROR",
+        "YouTube returned HTTP error status " + err.response.status,
         {
           ...context,
           status: err.response.status,
@@ -87,6 +111,7 @@ export function handleAxiosError(
     "Unknown error occurred during network request",
     {
       ...context,
+      status: err instanceof AxiosError ? err.response?.status : undefined,
       originalError: err,
     }
   );

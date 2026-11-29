@@ -26,6 +26,9 @@ import { fetchHtmlData } from "./utils/http";
 import { getNormalizedQueryFreeUrl } from "./utils/utils";
 import { YtSearchError } from "./utils/errors";
 
+const sleepMs = (ms: number): Promise<void> =>
+  new Promise((r) => setTimeout(r, ms));
+
 /**
  * Searches YouTube for videos, channels, or playlists.
  *
@@ -75,88 +78,104 @@ const fetchResultDataFromYT = async (
   };
 
   try {
-    const html = await fetchHtmlData(SearchUrl, {
-      params: _queryOptions,
-    });
+    const maxRetries = 3;
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      try {
+        const html = await fetchHtmlData(SearchUrl, {
+          params: _queryOptions,
+        });
 
-    // Parse ytInitialData from the HTML response
-    const match = html.match(/var ytInitialData = ({.*?});\s*<\/script>/s);
-    if (!match) {
-      throw new YtSearchError(
-        "PARSE_ERROR",
-        "Failed to parse YouTube initial data.",
-        { query }
-      );
-    }
+        // Parse ytInitialData from the HTML response
+        const match = html.match(/var ytInitialData = ({.*?});\s*<\/script>/s);
+        if (!match) {
+          throw new YtSearchError(
+            "PARSE_ERROR",
+            "Failed to parse YouTube initial data.",
+            { query }
+          );
+        }
 
-    const initialData = JSON.parse(match[1]!);
+        const initialData = JSON.parse(match[1]!);
 
-    let data =
-      initialData.contents.twoColumnSearchResultsRenderer.primaryContents
-        .sectionListRenderer.contents;
+        let data =
+          initialData.contents.twoColumnSearchResultsRenderer.primaryContents
+            .sectionListRenderer.contents;
 
-    let index: number | undefined;
-    let confirm = false;
+        let index: number | undefined;
+        let confirm = false;
 
-    for (let i = 0; i < data.length; i++) {
-      if (confirm) break;
-      if (data[i].hasOwnProperty("itemSectionRenderer")) {
-        for (let j = 0; j < data[i].itemSectionRenderer.contents.length; j++) {
-          if (
-            data[i].itemSectionRenderer.contents[j].hasOwnProperty(
-              ContentObjectKey[options.type!]
-            )
-          ) {
-            index = i;
-            confirm = true;
-            break;
+        for (let i = 0; i < data.length; i++) {
+          if (confirm) break;
+          if (data[i].hasOwnProperty("itemSectionRenderer")) {
+            for (let j = 0; j < data[i].itemSectionRenderer.contents.length; j++) {
+              if (
+                data[i].itemSectionRenderer.contents[j].hasOwnProperty(
+                  ContentObjectKey[options.type!]
+                )
+              ) {
+                index = i;
+                confirm = true;
+                break;
+              }
+            }
           }
         }
+
+        if (
+          index !== undefined &&
+          typeof data[index] === "object" &&
+          data[index].hasOwnProperty("itemSectionRenderer")
+        ) {
+          let apiToken =
+            html.split('INNERTUBE_API_KEY":"')[1]?.split('"')[0] ??
+            html.split('innertubeApiKey":"')[1]?.split('"')[0];
+
+          let clientVersion =
+            html.split('"INNERTUBE_CLIENT_VERSION":"')[1]?.split('"')[0] ??
+            html.split('"clientVersion":"')[1]?.split('"')[0] ??
+            "2.20250911.00.00";
+
+          const result: RawResult[] = data[index].itemSectionRenderer.contents;
+          const ContinueObject: RawResult = data.filter((c:any) =>
+            c.hasOwnProperty("continuationItemRenderer")
+          );
+          let continueToken: string | null = null;
+          if (ContinueObject.length > 0) {
+            continueToken =
+              ContinueObject[0]?.continuationItemRenderer?.continuationEndpoint
+                ?.continuationCommand?.token ??
+              ContinueObject[0]?.continuationItemRenderer?.continuationEndpoint?.commandExecutorCommand?.commands?.find(
+                (c: any) => c.hasOwnProperty("continuationCommand")
+              )?.continuationCommand?.token ??
+              null;
+          }
+          
+          return {
+            apiToken,
+            clientVersion,
+            continueToken,
+            result,
+            estimatedResults: parseInt(initialData?.estimatedResults || "0"),
+          };
+        } else {
+          throw new YtSearchError("NO_RESULTS", `No results were found.`, {
+            query,
+            options,
+          });
+        }
+      } catch (err) {
+        if (err instanceof YtSearchError && err.code === "NO_RESULTS" && attempt < maxRetries) {
+          const backoffMs = 1500 * Math.pow(2, attempt);
+          await sleepMs(backoffMs);
+          continue;
+        }
+        throw err;
       }
     }
-
-    if (
-      index !== undefined &&
-      typeof data[index] === "object" &&
-      data[index].hasOwnProperty("itemSectionRenderer")
-    ) {
-      let apiToken =
-        html.split('INNERTUBE_API_KEY":"')[1]?.split('"')[0] ??
-        html.split('innertubeApiKey":"')[1]?.split('"')[0];
-
-      let clientVersion =
-        html.split('"INNERTUBE_CLIENT_VERSION":"')[1]?.split('"')[0] ??
-        html.split('"clientVersion":"')[1]?.split('"')[0] ??
-        "2.20250911.00.00";
-
-      const result: RawResult[] = data[index].itemSectionRenderer.contents;
-      const ContinueObject: RawResult = data.filter((c:any) =>
-        c.hasOwnProperty("continuationItemRenderer")
-      );
-      let continueToken: string | null = null;
-      if (ContinueObject.length > 0) {
-        continueToken =
-          ContinueObject[0]?.continuationItemRenderer?.continuationEndpoint
-            ?.continuationCommand?.token ??
-          ContinueObject[0]?.continuationItemRenderer?.continuationEndpoint?.commandExecutorCommand?.commands?.find(
-            (c: any) => c.hasOwnProperty("continuationCommand")
-          )?.continuationCommand?.token ??
-          null;
-      }
-      
-      return {
-        apiToken,
-        clientVersion,
-        continueToken,
-        result,
-        estimatedResults: parseInt(initialData?.estimatedResults || "0"),
-      };
-    } else {
-      throw new YtSearchError("NO_RESULTS", `No results were found.`, {
-        query,
-        options,
-      });
-    }
+    throw new YtSearchError("NO_RESULTS", `No results were found after ${maxRetries + 1} attempts.`, {
+      query,
+      options,
+    });
   } catch (error) {
     if (error instanceof YtSearchError) throw error;
     throw new YtSearchError(

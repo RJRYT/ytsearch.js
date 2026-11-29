@@ -1,4 +1,4 @@
-import axios from "axios";
+import axios, { AxiosError } from "axios";
 import http from "node:http";
 import https from "node:https";
 import { handleAxiosError } from "./errors";
@@ -16,6 +16,11 @@ const customTransport = {
   },
 };
 
+const sleep = (ms: number): Promise<void> =>
+  new Promise((r) => setTimeout(r, ms));
+
+const RETRIABLE_STATUSES = [302, 403, 429, 500, 502, 503, 504];
+
 /**
  * Fetches raw HTML data from YouTube using a GET request.
  *
@@ -29,12 +34,29 @@ export async function fetchHtmlData(
   url: string,
   config: Record<string, any>
 ): Promise<any> {
-  try {
-    const res = await axios.get(url, { ...config, transport: customTransport });
-    return res.data;
-  } catch (err) {
-    handleAxiosError(err, { url, config });
+  const maxRetries = 5;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      const res = await axios.get(url, {
+        ...config,
+        transport: customTransport,
+      });
+      return res.data;
+    } catch (err) {
+      if (
+        err instanceof AxiosError &&
+        err.response?.status &&
+        RETRIABLE_STATUSES.includes(err.response.status) &&
+        attempt < maxRetries
+      ) {
+        const backoffMs = 2000 * Math.pow(2, attempt);
+        await sleep(backoffMs);
+        continue;
+      }
+      handleAxiosError(err, { url, config });
+    }
   }
+  return undefined;
 }
 
 /**
